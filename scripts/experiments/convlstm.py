@@ -11,6 +11,7 @@ import torch.optim as optim
 import utils
 import yaml
 from config import Config
+from reproducibility import init_reproducibility
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -172,6 +173,13 @@ def run(
         i_experiment_path = f"{experiment_path}/{i}"
         os.makedirs(i_experiment_path, exist_ok=True)
 
+        init_reproducibility(
+            seed=cfg.run.seed,
+            deterministic=cfg.run.deterministic,
+            logger=logger,
+        )
+        if cfg.run.seed is not None and train_dataloader.generator is not None:
+            train_dataloader.generator.manual_seed(cfg.run.seed)
         loss_value, model = train(
             logger=logger,
             train_dataloader=train_dataloader,
