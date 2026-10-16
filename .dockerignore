@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!src/**
+!scripts/
+!scripts/**
+!docker/
+!docker/run.sh
+**/__pycache__/
+**/*.py[cod]
+**/.ipynb_checkpoints/
