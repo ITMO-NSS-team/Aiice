@@ -112,9 +112,6 @@ The current configs pin `seed: 42`, `target_modes: 16`,
 spectral mode count is automatically clamped to the Nyquist limit
 `spatial_dim // 2` for narrow sea crops (Sea of Japan, Chukchi Sea).
 
-Full-Arctic configs are in `configs/global_artic/fno/`, one per scenario,
-with `sea: null`, `seed: 42`, and `deterministic: true`. They retain the
-64-channel, four-layer, 16-mode architecture and FP32 computation.
 
 --
 
