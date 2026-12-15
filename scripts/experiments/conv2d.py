@@ -1,7 +1,6 @@
 import copy
 import logging
 import math
-import os
 import time
 from typing import Any
 
@@ -12,6 +11,7 @@ import utils
 import yaml
 from checkpoints import (
     checkpoint_config,
+    experiment_output_paths,
     load_training_checkpoint,
     save_training_checkpoint,
 )
@@ -41,17 +41,15 @@ def run(
     train_dataloader: DataLoader,
     val_dataloader: DataLoader,
 ):
-    experiment_path = f"{cfg.output_path}/conv2d/{sea}"
-    os.makedirs(experiment_path, exist_ok=True)
+    output_paths = experiment_output_paths(cfg, sea)
 
     best_loss_value = math.inf
     best_iteration = 0
     best_model: nn.Module | None = None
 
     for i, experiment in enumerate(cfg.run.experiments):
-
-        i_experiment_path = f"{experiment_path}/{i}"
-        os.makedirs(i_experiment_path, exist_ok=True)
+        i_experiment_path, _ = output_paths[i]
+        i_experiment_path.mkdir(parents=True, exist_ok=True)
 
         init_reproducibility(
             seed=cfg.run.seed,
@@ -65,7 +63,7 @@ def run(
             logger=logger,
             train_dataloader=train_dataloader,
             val_dataloader=val_dataloader,
-            experiment_path=i_experiment_path,
+            experiment_path=str(i_experiment_path),
             data_shape=train_dataloader.dataset[0][0].shape[-2:],
             in_time_points=cfg.aiice.pre_history_len,
             out_time_point=cfg.aiice.forecast_len,
@@ -82,7 +80,8 @@ def run(
             best_model = model
             best_loss_value = loss_value
 
-    logger.info(f"Best loss model is here: {experiment_path}/{best_iteration}")
+    best_experiment_path, report_path = output_paths[best_iteration]
+    logger.info(f"Best loss model is here: {best_experiment_path}")
 
     aiice = AIICE(
         pre_history_len=cfg.aiice.pre_history_len,
@@ -100,7 +99,7 @@ def run(
         plot_workers=8,
     )
 
-    with open(f"{experiment_path}/best-model-{best_iteration}-report.yaml", "w") as f:
+    with report_path.open("w") as f:
         yaml.safe_dump(report, f)
 
     logger.info("Eval is done!")

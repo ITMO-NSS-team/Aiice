@@ -70,6 +70,12 @@ validation covers 2016–2019, and testing starts in 2020.
 U-Net, Conv2D, Conv3D, ConvLSTM, and FNO save a full `last.pt` after each completed
 epoch, beside the best-validation `model.pt` saved at normal completion. Set
 `run.resume_from` to its path and select one sea and one experiment to resume.
+Resumed training writes its artifacts beside the checkpoint, regardless of
+`output_path`. For a checkpoint at `<model>/<sea>/2/last.pt`, evaluation writes
+`best-model-2-report.yaml` in the sea directory. For a checkpoint outside this
+directory layout, evaluation writes `report.yaml` beside the checkpoint.
+If you resume from a renamed checkpoint, its directory must be free of another
+`last.pt` so that resumed training can save there.
 Model, sea, dates/windows, batch size, seed, deterministic flag, CPU/CUDA type,
 and training parameters must match; the total `max_epoch` may be increased.
 Compatibility is checked from the configuration. Older `last.pt` formats are

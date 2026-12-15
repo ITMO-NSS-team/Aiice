@@ -9,6 +9,37 @@ from config import Config
 from torch.utils.data import DataLoader
 
 
+def experiment_output_paths(cfg: Config, sea: str | None) -> list[tuple[Path, Path]]:
+    if cfg.run.resume_from is None:
+        sea_dir = Path(cfg.output_path) / cfg.run.model_name / str(sea)
+        return [
+            (sea_dir / str(index), sea_dir / f"best-model-{index}-report.yaml")
+            for index in range(len(cfg.run.experiments))
+        ]
+
+    checkpoint = Path(cfg.run.resume_from).expanduser().resolve()
+    experiment_dir = checkpoint.parent
+    last_checkpoint = experiment_dir / "last.pt"
+    if checkpoint != last_checkpoint and (
+        last_checkpoint.exists() or last_checkpoint.is_symlink()
+    ):
+        raise FileExistsError(
+            f"Resuming from {checkpoint} would overwrite {last_checkpoint}"
+        )
+
+    sea_dir = experiment_dir.parent
+    index = experiment_dir.name
+    if (
+        sea_dir.name == str(sea)
+        and sea_dir.parent.name == cfg.run.model_name
+        and index.isascii()
+        and index.isdecimal()
+    ):
+        report = sea_dir / f"best-model-{index}-report.yaml"
+    else:
+        report = experiment_dir / "report.yaml"
+    return [(experiment_dir, report)]
+
 
 def checkpoint_config(cfg: Config, sea: str | None, experiment: dict) -> dict:
     return {
