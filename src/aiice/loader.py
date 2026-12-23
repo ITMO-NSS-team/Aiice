@@ -8,6 +8,7 @@ from typing import TypeAlias
 
 import numpy as np
 import torch
+from tqdm import tqdm
 
 from aiice.constants import (
     DATASET_SHAPE,
@@ -131,7 +132,7 @@ class Loader:
         tensor_out: bool = False,
         idx_out: bool = False,
         threads: int = 16,
-        processes: int | None = None,
+        processes: int | None = 4,
     ) -> np.ndarray | torch.Tensor | NpWithIdx | TorchWithIdx:
         """
         Load dataset files into memory as numpy arrays or torch tensors.
@@ -149,7 +150,7 @@ class Loader:
             tensor_out (`bool`, optional): If True, returns a torch.Tensor instead of numpy array. Defaults to False.
             idx_out (`bool`, optional): If True, returns a tuple of (date indexes, matrices). Defaults to False.
             threads (`int`, optional): Number of parallel download threads. Defaults to 16.
-            processes (`int`, optional): Number of worker processes for decoding raw bytes. Defaults to CPU core count.
+            processes (`int`, optional): Number of worker processes for decoding raw bytes. Defaults to 4.
         """
         if sea is not None and sea not in self._sea_map:
             raise ValueError(f"No such sea. Check available options: {self.seas}")
@@ -159,7 +160,17 @@ class Loader:
 
         filenames = self._hf.get_filenames(start=start, end=end, step=step)
         with ThreadPoolExecutor(max_workers=threads) as tpool:
-            raw_files = list(tpool.map(self._get_raw_file, filenames))
+            raw_files = list(
+                tqdm(
+                    tpool.map(self._get_raw_file, filenames),
+                    total=len(filenames),
+                    desc="Downloading",
+                    unit="file",
+                    mininterval=1.0,
+                    ncols=80,
+                    ascii=True,
+                )
+            )
 
         with ProcessPoolExecutor(max_workers=processes) as ppool:
             arrays = list(

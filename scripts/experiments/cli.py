@@ -1,16 +1,11 @@
 import argparse
 import logging
+from datetime import date, timedelta
 
-import baseline_mean
-import baseline_repeat
 import config
-import conv2d
-import conv3d
-import convlstm
-import fno
 import torch
-import unet
 import yaml
+from huggingface_hub.utils import disable_progress_bars
 from torch.utils.data import DataLoader
 
 from aiice.loader import Loader
@@ -22,6 +17,8 @@ def init_logger() -> logging.Logger:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s"
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    disable_progress_bars()
     return logger
 
 
@@ -42,15 +39,19 @@ def init_config() -> config.Config:
     return config.Config(**data)
 
 
-def init_train(
+def init_dataloader(
     cfg: config.Aiice,
-    device: str,
     sea: str | None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    shuffle: bool = True,
+    seed: int | None = None,
 ) -> DataLoader:
     loader = Loader()
     train_data = loader.get(
-        start=cfg.start_date,
-        end=cfg.end_date,
+        start=start_date or cfg.train_start_date,
+        end=end_date
+        or (date.fromisoformat(cfg.val_start_date) - timedelta(days=1)).isoformat(),
         sea=sea,
         step=cfg.step,
         tensor_out=True,
@@ -60,12 +61,42 @@ def init_train(
         data=train_data,
         pre_history_len=cfg.pre_history_len,
         forecast_len=cfg.forecast_len,
-        device=device,
+        device="cpu",
     )
+    generator = None
+    if shuffle and seed is not None:
+        generator = torch.Generator()
+        generator.manual_seed(seed)
+
     train_dataloader = DataLoader(
-        train_dataset, batch_size=cfg.batch_size, shuffle=True
+        train_dataset,
+        batch_size=cfg.batch_size,
+        shuffle=shuffle,
+        generator=generator,
     )
     return train_dataloader
+
+
+def init_train_val_dataloaders(
+    cfg: config.Aiice,
+    sea: str | None,
+    seed: int | None = None,
+) -> tuple[DataLoader, DataLoader]:
+    """Create train and validation loaders from the configured split dates."""
+    test_start = date.fromisoformat(cfg.test_start_date)
+    train_dataloader = init_dataloader(
+        cfg,
+        sea=sea,
+        seed=seed,
+    )
+    val_dataloader = init_dataloader(
+        cfg,
+        sea=sea,
+        start_date=cfg.val_start_date,
+        end_date=(test_start - timedelta(days=1)).isoformat(),
+        shuffle=False,
+    )
+    return train_dataloader, val_dataloader
 
 
 def main():
@@ -86,20 +117,28 @@ def main():
 
         match cfg.run.model_name:
             case "conv2d":
-                train_dataloader = init_train(
+                import conv2d
+
+                train_dataloader, val_dataloader = init_train_val_dataloaders(
                     cfg.aiice,
-                    device=cfg.device,
                     sea=sea,
+                    seed=cfg.run.seed,
                 )
 
                 conv2d.run(
-                    logger=logger, cfg=cfg, sea=sea, train_dataloader=train_dataloader
+                    logger=logger,
+                    cfg=cfg,
+                    sea=sea,
+                    train_dataloader=train_dataloader,
+                    val_dataloader=val_dataloader,
                 )
             case "conv3d":
-                train_dataloader = init_train(
+                import conv3d
+
+                train_dataloader, val_dataloader = init_train_val_dataloaders(
                     cfg.aiice,
-                    device=cfg.device,
                     sea=sea,
+                    seed=cfg.run.seed,
                 )
 
                 conv3d.run(
@@ -107,12 +146,15 @@ def main():
                     cfg=cfg,
                     sea=sea,
                     train_dataloader=train_dataloader,
+                    val_dataloader=val_dataloader,
                 )
             case "convlstm":
-                train_dataloader = init_train(
+                import convlstm
+
+                train_dataloader, val_dataloader = init_train_val_dataloaders(
                     cfg.aiice,
-                    device=cfg.device,
                     sea=sea,
+                    seed=cfg.run.seed,
                 )
 
                 convlstm.run(
@@ -120,20 +162,31 @@ def main():
                     cfg=cfg,
                     sea=sea,
                     train_dataloader=train_dataloader,
+                    val_dataloader=val_dataloader,
                 )
             case "fno":
-                # FNO builds its own train/val split from cfg.aiice.start_date
-                # .. end_date, so it does not use init_train.
+                import fno
+
+                train_dataloader, val_dataloader = init_train_val_dataloaders(
+                    cfg.aiice,
+                    sea=sea,
+                    seed=cfg.run.seed,
+                )
+
                 fno.run(
                     logger=logger,
                     cfg=cfg,
                     sea=sea,
+                    train_dataloader=train_dataloader,
+                    val_dataloader=val_dataloader,
                 )
             case "unet":
-                train_dataloader = init_train(
+                import unet
+
+                train_dataloader, val_dataloader = init_train_val_dataloaders(
                     cfg.aiice,
-                    device=cfg.device,
                     sea=sea,
+                    seed=cfg.run.seed,
                 )
 
                 unet.run(
@@ -141,14 +194,19 @@ def main():
                     cfg=cfg,
                     sea=sea,
                     train_dataloader=train_dataloader,
+                    val_dataloader=val_dataloader,
                 )
             case "baseline_mean":
+                import baseline_mean
+
                 baseline_mean.run(
                     logger=logger,
                     cfg=cfg,
                     sea=sea,
                 )
             case "baseline_repeat":
+                import baseline_repeat
+
                 baseline_repeat.run(
                     logger=logger,
                     cfg=cfg,
